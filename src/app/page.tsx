@@ -129,14 +129,8 @@ export default function Home() {
       return;
     }
 
-    const currentCreds = userCreditsRef.current || userCredits;
-    // Check credit balance before starting synthesis
-    if (currentCreds && !currentCreds.isUnlimited && currentCreds.remainingCredits < text.trim().length) {
-      setErrorMessage(
-        `Insufficient credits! This script requires ${text.trim().length.toLocaleString()} credits, but you have ${currentCreds.remainingCredits.toLocaleString()} credits left. Please upgrade your plan or shorten your script.`
-      );
-      return;
-    }
+    // Voiceover (Text-to-Speech) is 100% FREE & UNLIMITED for logged-in users!
+    // No credit gating for web voice synthesis.
 
     setIsSynthesizing(true);
     setSynthesisProgress(8);
@@ -204,33 +198,9 @@ export default function Home() {
       setSynthesisProgress(100);
       setSynthesisStatusText('Speech synthesized successfully!');
 
-      // Deduct credits in client state and localStorage
+      // Track voiceover generation usage for analytics without deducting user credits
       const charsDeducted = text.trim().length;
       if (activeUser?.email) {
-        const targetEmail = activeUser.email.toLowerCase();
-        const isOwner = targetEmail === 'muhammadwaqasmwg@gmail.com';
-        const prev = userCreditsRef.current || userCredits;
-        const currentLimit = prev ? prev.creditLimit : 30000;
-        const currentUsed = prev ? (prev.creditsUsed || 0) : 0;
-        const isUnlimited = isOwner || prev?.isUnlimited || currentLimit === -1;
-        const newUsed = currentUsed + charsDeducted;
-        const newRemaining = isUnlimited ? Infinity : Math.max(0, currentLimit - newUsed);
-        const updated = {
-          isUnlimited,
-          creditsUsed: newUsed,
-          creditLimit: currentLimit,
-          remainingCredits: newRemaining,
-          planName: prev?.planName || (isUnlimited ? 'Unlimited VIP Lifetime' : 'Free Starter (30k)'),
-        };
-
-        userCreditsRef.current = updated;
-        setUserCredits(updated);
-
-        try {
-          localStorage.setItem(`empirenexs_credits_${targetEmail}`, JSON.stringify(updated));
-        } catch {}
-
-        // Sync with server store and admin dashboard
         fetch('/api/admin/users', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -238,7 +208,6 @@ export default function Home() {
             action: 'increment-usage',
             email: activeUser.email,
             characters: charsDeducted,
-            creditsUsed: newUsed,
           }),
         }).catch(() => {});
       }

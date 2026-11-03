@@ -69,22 +69,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Enforce Account Credits: 1 Character = 1 Credit for Web Users
-    if (userEmail && !apiKey) {
-      // If skipDeduct is active (multi-part batch chunk), verify that the account has not already exceeded limit
-      const quota = checkCreditBalance(userEmail, skipDeduct ? 0 : charCount);
-      if (!quota.allowed) {
-        return NextResponse.json(
-          {
-            error: quota.error || 'Your 30,000 free credit limit has been reached. Please upgrade to a Paid Plan to continue generating voice.',
-            creditExceeded: true,
-            remainingCredits: quota.remainingCredits,
-            creditsUsed: quota.creditsUsed,
-            creditLimit: quota.creditLimit,
-          },
-          { status: 403 }
-        );
-      }
+    // 3. User Login Check for Web Users
+    // Voiceover (Text-to-Speech) is 100% FREE & UNLIMITED for logged-in web users!
+    // External API requests strictly require an authorized Developer API Key.
+    if (!apiKey && !userEmail) {
+      return NextResponse.json(
+        {
+          error: 'Please sign in with your verified Gmail account to generate voiceovers for free.',
+        },
+        { status: 401 }
+      );
     }
 
     let buffer: Buffer;
@@ -120,12 +114,10 @@ export async function POST(req: NextRequest) {
       contentType = result.contentType;
     }
 
-    // Deduct from API Key quota or user account credits
+    // Deduct from API Key quota for developer integrations (Web voiceover is 100% free & unlimited)
     if (apiKey) {
       const { deductApiKeyChars } = await import('@/lib/api-key-store');
       deductApiKeyChars(apiKey, charCount);
-    } else if (userEmail && !skipDeduct) {
-      deductCredits(userEmail, charCount);
     }
 
     const wantsJson = req.headers.get('accept')?.includes('application/json') || body.responseType === 'json';

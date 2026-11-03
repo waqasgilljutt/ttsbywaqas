@@ -125,7 +125,7 @@ export function TextEditor({ text, onChangeText, disabled }: TextEditorProps) {
             <span className={charCount > maxChars ? 'text-rose-400' : 'text-orange-400 font-bold'}>
               {charCount.toLocaleString()}
             </span>{' '}
-            / {maxChars.toLocaleString()} characters (1 char = 1 credit)
+            / {maxChars.toLocaleString()} characters (100% Free Voiceover)
           </div>
         </div>
 
