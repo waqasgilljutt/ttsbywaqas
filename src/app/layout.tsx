@@ -230,6 +230,12 @@ export default function RootLayout({
       <head>
         <meta name="google-site-verification" content="5PiEnZu87wkcKW0c5UygbndWdvArtqxM9-MRpV-a01Y" />
         <meta name="google-site-verification" content="0BQ6AxuSCNPHJ-nugq23MddBI6RUBp-JTIhwGHOXrTA" />
+        <Script
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8896099192209206"
+          crossOrigin="anonymous"
+          strategy="afterInteractive"
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdStructuredData) }}
