@@ -91,7 +91,7 @@ export function ApiAccessPage() {
 
         <div className="flex flex-wrap items-center justify-center gap-3 mt-2">
           <a
-            href="https://wa.me/923180429188?text=Hello%20TTSNexs%20Team!%20I%20want%20to%20inquire%20about%20ordering%20a%20Developer%20API%20Key."
+            href="https://wa.me/923075203713?text=Hello%20TTSNexs%20Team!%20I%20want%20to%20inquire%20about%20ordering%20a%20Developer%20API%20Key."
             target="_blank"
             rel="noopener noreferrer"
             className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/20 transition-all hover:scale-105 cursor-pointer"
@@ -176,7 +176,7 @@ export function ApiAccessPage() {
               </div>
 
               <a
-                href={`https://wa.me/923180429188?text=${encodeURIComponent(
+                href={`https://wa.me/923075203713?text=${encodeURIComponent(
                   t.custom
                     ? `Hello TTSNexs Team! I want to order a Custom API Key with ${customQuotaInput} Million Characters/Month. Please share custom pricing.`
                     : t.whatsappMsg
@@ -214,7 +214,7 @@ export function ApiAccessPage() {
 
         <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
           <a
-            href="https://wa.me/923180429188?text=Hello%20TTSNexs%20Team!%20I%20want%20to%20order%20a%20Custom%20Developer%20API%20Key%20for%20my%20software.%20Please%20guide%20me."
+            href="https://wa.me/923075203713?text=Hello%20TTSNexs%20Team!%20I%20want%20to%20order%20a%20Custom%20Developer%20API%20Key%20for%20my%20software.%20Please%20guide%20me."
             target="_blank"
             rel="noopener noreferrer"
             className="px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-lg shadow-emerald-500/20 hover:scale-105 cursor-pointer"

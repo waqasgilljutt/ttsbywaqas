@@ -115,7 +115,7 @@ export function PricingPage() {
     const text = encodeURIComponent(
       `Hello! I want to activate/renew the monthly ${planName} (${price}) for my account on "TTSNexs". Please share payment details.`
     );
-    window.open(`https://wa.me/923180429188?text=${text}`, '_blank');
+    window.open(`https://wa.me/923075203713?text=${text}`, '_blank');
   };
 
   return (
@@ -151,7 +151,7 @@ export function PricingPage() {
 
         <div className="flex items-center gap-3 shrink-0">
           <a
-            href="https://wa.me/923180429188?text=Hello!%20I%20want%20to%20activate%20a%20plan%20for%20TTSNexs.%20Please%20guide%20me."
+            href="https://wa.me/923075203713?text=Hello!%20I%20want%20to%20activate%20a%20plan%20for%20TTSNexs.%20Please%20guide%20me."
             target="_blank"
             rel="noopener noreferrer"
             className="px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-all hover:scale-105 cursor-pointer"
