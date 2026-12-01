@@ -86,11 +86,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           remainingCredits: isUnlimited
             ? Infinity
             : Math.max(0, currentLimit - higherUsed),
-          planName: data.balance.planName || (isUnlimited ? 'Unlimited VIP (Owner)' : 'Free Starter (Monthly)'),
-          planExpiresAt: isOwner ? null : (data.balance.planExpiresAt || null),
-          daysRemaining: isOwner ? null : data.balance.daysRemaining,
-          isExpiringSoon: isOwner ? false : Boolean(data.balance.isExpiringSoon),
-          isExpired: isOwner ? false : Boolean(data.balance.isExpired),
+          planName: data.balance.planName || (isUnlimited ? 'Unlimited VIP (Owner)' : 'Free Unlimited Studio'),
+          planExpiresAt: null,
+          daysRemaining: null,
+          isExpiringSoon: false,
+          isExpired: false,
         };
         setUserCredits(mergedBalance);
         try {
