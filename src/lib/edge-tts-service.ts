@@ -29,23 +29,6 @@ let cachedVoices: Voice[] | null = null;
 let lastVoiceFetchTime = 0;
 const CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
 
-import { FAMESPEAK_STUDIO_VOICES } from './famespeak-service';
-
-export const FAMESPEAK_VOICE_LIST: Voice[] = Object.entries(FAMESPEAK_STUDIO_VOICES).map(
-  ([key, meta]) => ({
-    Name: key,
-    ShortName: key,
-    Gender: meta.gender,
-    Locale: meta.locale,
-    LocaleName: meta.localeName,
-    FriendlyName: meta.friendlyName,
-    VoiceTag: {
-      ContentCategories: ['Studio', 'Neural Pro'],
-      VoicePersonalities: meta.tags || ['Ultra Natural', 'Studio HD'],
-    },
-  })
-);
-
 export async function fetchVoices(): Promise<Voice[]> {
   const now = Date.now();
   if (cachedVoices && now - lastVoiceFetchTime < CACHE_TTL_MS) {
@@ -72,15 +55,14 @@ export async function fetchVoices(): Promise<Voice[]> {
     }
 
     const data: Voice[] = await res.json();
-    const mergedVoices = [...FAMESPEAK_VOICE_LIST, ...data];
-    cachedVoices = mergedVoices;
+    cachedVoices = data;
     lastVoiceFetchTime = now;
-    return mergedVoices;
+    return data;
   } catch (error) {
     console.warn('Direct Bing voice fetch failed, using fallback or cached:', error);
     if (cachedVoices) return cachedVoices;
     // Fallback to essential starter voices
-    return [...FAMESPEAK_VOICE_LIST, ...FALLBACK_VOICES];
+    return FALLBACK_VOICES;
   }
 }
 

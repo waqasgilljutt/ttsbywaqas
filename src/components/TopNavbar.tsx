@@ -99,57 +99,27 @@ export function TopNavbar({
         {/* User Account / Sign In */}
         {currentUser ? (
           <div className="flex items-center gap-2 pl-2">
-            {/* Live Credits / Expiration Badge */}
+            {/* Live Account Status Badge */}
             <button
               type="button"
               onClick={onOpenPricing}
               title={
-                userCredits?.isExpired
-                  ? 'Your monthly plan has expired. Click to renew.'
-                  : userCredits?.isExpiringSoon
-                  ? `Your plan expires in ${userCredits.daysRemaining} days. Click to recharge.`
-                  : 'Click to view plans and recharge credits'
+                isOwner
+                  ? 'Owner Unlimited VIP Access'
+                  : 'Free Unlimited Studio Access (View Plans & Developer API)'
               }
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all hover:scale-105 active:scale-95 shadow-xs ${
-                userCredits?.isExpired
-                  ? 'bg-rose-500/20 border-rose-500/40 text-rose-300 animate-pulse'
-                  : userCredits?.isExpiringSoon
-                  ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 shadow-amber-500/10'
-                  : isOwner || userCredits?.isUnlimited
+                isOwner
                   ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 border-orange-500/40 text-orange-300 shadow-orange-500/10'
-                  : userCredits && userCredits.remainingCredits <= 2000
-                  ? 'bg-rose-500/20 border-rose-500/40 text-rose-300 animate-pulse'
                   : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
               }`}
             >
-              {userCredits?.isExpired ? (
-                <>
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-                  <span>Plan Expired (Renew)</span>
-                </>
-              ) : userCredits?.isExpiringSoon ? (
-                <>
-                  <Clock className="w-3.5 h-3.5 text-amber-400 animate-spin" />
-                  <span>
-                    Expiring in {userCredits.daysRemaining}d ({userCredits.isUnlimited ? 'VIP' : `${(userCredits.remainingCredits || 0).toLocaleString()} cr`})
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Zap
-                    className={`w-3.5 h-3.5 ${
-                      isOwner || userCredits?.isUnlimited
-                        ? 'text-amber-400 fill-amber-400'
-                        : 'text-emerald-400'
-                    }`}
-                  />
-                  <span>
-                    {isOwner || userCredits?.isUnlimited
-                      ? 'Unlimited VIP'
-                      : `${(userCredits ? userCredits.remainingCredits : 30000).toLocaleString()} Credits`}
-                  </span>
-                </>
-              )}
+              <Zap
+                className={`w-3.5 h-3.5 ${
+                  isOwner ? 'text-amber-400 fill-amber-400' : 'text-emerald-400'
+                }`}
+              />
+              <span>{isOwner ? 'Unlimited VIP' : 'Free Unlimited'}</span>
             </button>
 
             <div

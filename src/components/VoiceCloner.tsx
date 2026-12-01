@@ -26,6 +26,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { transcodeAudioToStandardWav } from '@/lib/audio-transcoder';
+import { synthesizeLargeScript } from '@/lib/batch-synthesizer';
 
 export interface SavedClone {
   id: string;
@@ -601,45 +602,17 @@ export function VoiceCloner({
       return;
     }
 
-    if (userCredits && !userCredits.isUnlimited && userCredits.remainingCredits < scriptText.trim().length) {
-      setErrorMsg(
-        `Insufficient credits! This script requires ${scriptText.trim().length.toLocaleString()} credits, but you have ${userCredits.remainingCredits.toLocaleString()} credits remaining. Please upgrade your plan or shorten your script.`
-      );
-      return;
-    }
-
     setIsCloning(true);
-    setCloneProgress(15);
-    setCloneStatusText('Connecting to Neural Voice Engine...');
+    setCloneProgress(10);
+    setCloneStatusText('Connecting to Free Neural ZeroGPU Engine...');
     setErrorMsg(null);
 
-    // Compute current audio fingerprint to guarantee we only reuse voiceId for the exact same sample
-    const currentAudioFingerprint = selectedCloneId
-      ? `clone-${selectedCloneId}`
-      : uploadedFile
-      ? `file-${uploadedFile.name}-${uploadedFile.size}`
-      : recordedAudioBlob
-      ? `rec-${recordedAudioBlob.size}`
-      : null;
-
-    const isReusingCachedProfile = Boolean(
-      activeNeuralVoiceId &&
-      currentAudioFingerprint &&
-      clonedAudioFingerprint === currentAudioFingerprint
-    );
-
-    const steps = isReusingCachedProfile
-      ? [
-          { progress: 40, text: '⚡ Ultra-Fast: Accessing cached neural voice profile...' },
-          { progress: 75, text: 'Synthesizing authentic voice speech...' },
-          { progress: 95, text: 'Mastering high-definition audio stream...' },
-        ]
-      : [
-          { progress: 30, text: 'Extracting speaker pitch, vocal tract resonance & timbre embeddings...' },
-          { progress: 60, text: 'Neural AI engine synthesizing your authentic voice...' },
-          { progress: 85, text: 'Finalizing neural voice synthesis...' },
-          { progress: 95, text: 'Mastering high-definition audio stream...' },
-        ];
+    const steps = [
+      { progress: 25, text: 'Preparing voice timbre sample...' },
+      { progress: 45, text: 'Dispatching request to Hugging Face ZeroGPU cluster...' },
+      { progress: 70, text: 'Synthesizing authentic cloned speech...' },
+      { progress: 90, text: 'Mastering high-definition audio stream...' },
+    ];
     let stepIndex = 0;
 
     progressTimerRef.current = setInterval(() => {
@@ -648,126 +621,56 @@ export function VoiceCloner({
         setCloneStatusText(steps[stepIndex].text);
         stepIndex++;
       }
-    }, isReusingCachedProfile ? 800 : 1600);
+    }, 1800);
 
     try {
-      const finalWavBlob = (!isReusingCachedProfile && audioBlobToUse) ? await transcodeAudioToStandardWav(audioBlobToUse) : null;
-      
-      const formData = new FormData();
-      if (isReusingCachedProfile && activeNeuralVoiceId) {
-        formData.append('neuralVoiceId', activeNeuralVoiceId);
-      } else if (finalWavBlob) {
-        formData.append('audio', finalWavBlob, 'voice-sample.wav');
-      }
-      formData.append('text', scriptText.trim());
-      formData.append('voiceName', voiceName.trim() || 'My Voice Clone');
-      formData.append('gender', gender);
-      formData.append('locale', locale);
-      formData.append('tone', tone);
-      formData.append('userEmail', currentUser.email);
-      formData.append('skipDeduct', 'true');
-      formData.append('async', 'true');
+      const finalWavBlob = await transcodeAudioToStandardWav(audioBlobToUse);
+      const trimmedScript = scriptText.trim();
 
-      const response = await fetch('/api/clone', {
-        method: 'POST',
-        headers: { 'x-async-clone': 'true' },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errText = await response.text().catch(() => '');
-        let parsedErr = '';
-        try {
-          const data = JSON.parse(errText);
-          parsedErr = data.error;
-        } catch {
-          parsedErr = errText.slice(0, 120);
-        }
-        throw new Error(parsedErr || `Voice cloning failed (HTTP ${response.status}).`);
-      }
-
-      let audioBlob: Blob | null = null;
-
-      // Async non-blocking generation (HTTP 202 Accepted)
-      if (response.status === 202) {
-        const jobData = await response.json();
-        const jobId = jobData.jobId;
-        const returnedVoiceId = jobData.voiceId;
-        if (returnedVoiceId) {
-          setActiveNeuralVoiceId(returnedVoiceId);
-          setClonedAudioFingerprint(currentAudioFingerprint);
-          if (selectedCloneId) {
-            setSavedClones((prev) => {
-              const updated = prev.map((c) =>
-                c.id === selectedCloneId ? { ...c, neuralVoiceId: returnedVoiceId } : c
-              );
-              try {
-                localStorage.setItem('empirenexs_saved_clones', JSON.stringify(updated));
-              } catch {}
-              return updated;
-            });
+      // Batch into 260-char natural segments so free Hugging Face ZeroGPU spaces never timeout
+      const audioBlob = await synthesizeLargeScript(
+        trimmedScript,
+        async (chunkText) => {
+          const formData = new FormData();
+          formData.append('audio', finalWavBlob, 'voice-sample.wav');
+          formData.append('text', chunkText);
+          if (referenceText.trim()) {
+            formData.append('refText', referenceText.trim());
           }
-        }
-        const totalChars = scriptText.trim().length;
+          formData.append('voiceName', voiceName.trim() || 'My Voice Clone');
+          formData.append('gender', gender);
+          formData.append('locale', locale);
+          formData.append('tone', tone);
+          formData.append('userEmail', currentUser.email);
 
-        if (progressTimerRef.current) clearInterval(progressTimerRef.current);
+          const response = await fetch('/api/clone', {
+            method: 'POST',
+            body: formData,
+          });
 
-        const pollStartTime = Date.now();
-        // Allow up to 6 minutes for massive scripts up to 50,000 characters
-        const maxPollMs = 360000;
-        let lastReportedProgress = 25;
-
-        while (Date.now() - pollStartTime < maxPollMs) {
-          await new Promise((r) => setTimeout(r, 2500));
-          const pollRes = await fetch(`/api/clone?jobId=${jobId}`);
-          if (!pollRes.ok) continue;
-          const pollData = await pollRes.json();
-
-          if (pollData.progress && pollData.progress.totalSegments > 0) {
-            const segRatio = pollData.progress.completedSegments / pollData.progress.totalSegments;
-            const dynamicPercent = Math.min(95, Math.max(25, Math.round(segRatio * 90)));
-            if (dynamicPercent > lastReportedProgress) {
-              lastReportedProgress = dynamicPercent;
+          if (!response.ok) {
+            const errText = await response.text().catch(() => '');
+            let parsedErr = '';
+            try {
+              const data = JSON.parse(errText);
+              parsedErr = data.error;
+            } catch {
+              parsedErr = errText.slice(0, 120);
             }
-            setCloneProgress(lastReportedProgress);
-            setCloneStatusText(
-              `Synthesizing neural speech (${pollData.progress.completedSegments}/${pollData.progress.totalSegments} segments complete)...`
-            );
-          } else {
-            const elapsedSec = (Date.now() - pollStartTime) / 1000;
-            const smoothPercent = Math.min(92, Math.round(25 + elapsedSec * 2.5));
-            if (smoothPercent > lastReportedProgress) {
-              lastReportedProgress = smoothPercent;
-            }
-            setCloneProgress(lastReportedProgress);
-            setCloneStatusText(`Synthesizing neural voice for ${totalChars.toLocaleString()} characters...`);
+            throw new Error(parsedErr || `Voice cloning failed (HTTP ${response.status}).`);
           }
 
-          if (pollData.status === 'COMPLETED' || pollData.status === 'completed') {
-            setCloneProgress(96);
-            setCloneStatusText('Mastering & downloading synthesized voice audio...');
-            const audioRes = await fetch(`/api/clone?audioJobId=${encodeURIComponent(pollData.audioUrl || jobId)}`);
-            if (!audioRes.ok) throw new Error('Failed to retrieve synthesized voice stream.');
-            audioBlob = await audioRes.blob();
-            break;
+          return await response.blob();
+        },
+        (progressInfo) => {
+          if (progressTimerRef.current && progressInfo.totalChunks > 1) {
+            clearInterval(progressTimerRef.current);
           }
-
-          if (pollData.status === 'FAILED' || pollData.status === 'failed') {
-            throw new Error(pollData.error || 'Voice generation failed on neural engine.');
-          }
-        }
-
-        if (!audioBlob) {
-          throw new Error('Voice generation timed out on neural engine. Please try again.');
-        }
-      } else {
-        const returnedVoiceId = response.headers.get('x-neural-voice-id');
-        if (returnedVoiceId) {
-          setActiveNeuralVoiceId(returnedVoiceId);
-          setClonedAudioFingerprint(currentAudioFingerprint);
-        }
-        audioBlob = await response.blob();
-      }
+          setCloneProgress(progressInfo.percent);
+          setCloneStatusText(progressInfo.statusText);
+        },
+        260
+      );
 
       const audioUrl = URL.createObjectURL(audioBlob);
 
@@ -775,33 +678,9 @@ export function VoiceCloner({
       setCloneProgress(100);
       setCloneStatusText('Voice cloned successfully!');
 
-      // IMMEDIATELY DEDUCT CREDITS IN CLIENT STATE & LOCALSTORAGE
-      const charsDeducted = scriptText.trim().length;
+      // Track usage analytics without deducting user credits
+      const charsDeducted = trimmedScript.length;
       if (currentUser?.email) {
-        const targetEmail = currentUser.email.toLowerCase();
-        const isOwner = targetEmail === 'muhammadwaqasmwg@gmail.com';
-        let totalUsedNow = charsDeducted;
-
-        try {
-          const key = `empirenexs_credits_${targetEmail}`;
-          const currentStored = localStorage.getItem(key);
-          const parsed = currentStored ? JSON.parse(currentStored) : null;
-          const currentLimit = parsed ? parsed.creditLimit : (userCredits?.creditLimit || 30000);
-          const currentUsed = parsed ? parsed.creditsUsed : (userCredits?.creditsUsed || 0);
-          const isUnlimited = isOwner || parsed?.isUnlimited || userCredits?.isUnlimited || currentLimit === -1;
-          const newUsed = currentUsed + charsDeducted;
-          totalUsedNow = newUsed;
-          const newRemaining = isUnlimited ? Infinity : Math.max(0, currentLimit - newUsed);
-          const updated = {
-            isUnlimited,
-            creditsUsed: newUsed,
-            creditLimit: currentLimit,
-            remainingCredits: newRemaining,
-            planName: parsed?.planName || userCredits?.planName || (isUnlimited ? 'Unlimited VIP Lifetime' : 'Free Starter (30k)'),
-          };
-          localStorage.setItem(key, JSON.stringify(updated));
-        } catch {}
-
         fetch('/api/admin/users', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -809,13 +688,8 @@ export function VoiceCloner({
             action: 'increment-usage',
             email: currentUser.email,
             characters: charsDeducted,
-            creditsUsed: totalUsedNow,
           }),
-        })
-          .then(() => {
-            onRefreshCredits?.();
-          })
-          .catch(() => {});
+        }).catch(() => {});
       }
 
       // Save to Cloned Generation History
@@ -1295,41 +1169,20 @@ export function VoiceCloner({
               <div className="flex items-center justify-between px-2 pt-1 text-xs text-slate-400 font-mono">
                 <span>{scriptText.trim().split(/\s+/).filter(Boolean).length} words</span>
                 <span className={scriptText.length > 50000 ? 'text-rose-400 font-bold' : 'text-slate-400 font-semibold'}>
-                  <span className="text-orange-400">{scriptText.length.toLocaleString()}</span> / 50,000 characters (1 char = 1 credit)
+                  <span className="text-orange-400">{scriptText.length.toLocaleString()}</span> / 50,000 characters (100% Free Neural Cloning)
                 </span>
               </div>
 
-              {userCredits && !userCredits.isUnlimited && userCredits.remainingCredits < scriptText.trim().length && (
-                <div className="mt-2.5 p-3 rounded-2xl bg-amber-950/30 border border-amber-500/30 text-amber-300 text-xs flex items-center justify-between gap-2 animate-in fade-in">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>
-                      Needs <strong>{scriptText.trim().length.toLocaleString()}</strong> credits, but you only have{' '}
-                      <strong>{userCredits.remainingCredits.toLocaleString()}</strong> credits left.
-                    </span>
-                  </div>
-                  {onOpenPricing && (
-                    <button
-                      type="button"
-                      onClick={onOpenPricing}
-                      className="px-3 py-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-xl font-bold shrink-0 text-xs shadow-md transition-colors cursor-pointer"
-                    >
-                      Upgrade Plan
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {scriptText.length > 2500 && (
+              {scriptText.length > 260 && (
                 <div className="mt-2.5 p-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between gap-2 animate-in fade-in">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
                     <span>
-                      <strong>High-Capacity Neural Studio:</strong> Your {scriptText.length.toLocaleString()} character script will be synthesized directly in studio high fidelity in a single fast pass.
+                      <strong>Auto-Batch Neural Studio:</strong> Your {scriptText.length.toLocaleString()} character script will be cloned seamlessly in natural sentence segments into one continuous audio file.
                     </span>
                   </div>
                   <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full shrink-0">
-                    50,000 Ready
+                    Free ZeroGPU
                   </span>
                 </div>
               )}
@@ -1357,18 +1210,10 @@ export function VoiceCloner({
               </div>
             )}
 
-            {/* Fast-Path Badge */}
-            {isFastPathActive && !isCloning && (
-              <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold animate-in fade-in">
-                <Zap className="w-4 h-4 text-amber-400 animate-pulse shrink-0" />
-                <span>Voice Profile Cached: Fast-Path Neural Generation (~3s) Active</span>
-              </div>
-            )}
-
             {/* Action Button */}
             <button
               type="button"
-              disabled={isCloning || (!recordedAudioBlob && !uploadedFile && !recordedAudioUrl && !isFastPathActive)}
+              disabled={isCloning || (!recordedAudioBlob && !uploadedFile && !recordedAudioUrl)}
               onClick={handleCloneAndSpeak}
               className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-sm shadow-xl shadow-orange-500/25 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
             >
@@ -1376,11 +1221,6 @@ export function VoiceCloner({
                 <>
                   <Loader2 className="w-5 h-5 animate-spin" />
                   <span>Synthesizing Cloned Voice ({cloneProgress}%)...</span>
-                </>
-              ) : isFastPathActive ? (
-                <>
-                  <Zap className="w-5 h-5 text-amber-300 fill-amber-300" />
-                  <span>Generate Cloned Speech (Instant ~3s)</span>
                 </>
               ) : (
                 <>

@@ -1,15 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { synthesizeSpeech } from '@/lib/edge-tts-service';
-import { checkCreditBalance, deductCredits, MAX_PER_VOICE_CHARACTERS } from '@/lib/user-store';
-import {
-  isFameSpeakConfigured,
-  isFameSpeakVoice,
-  getFameSpeakNeuralVoiceId,
-  generateSpeechFromVoiceId,
-} from '@/lib/famespeak-service';
+import { MAX_PER_VOICE_CHARACTERS } from '@/lib/user-store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
+
+function resolveFreeEdgeVoice(rawVoice?: string): string {
+  const v = (rawVoice || '').toLowerCase();
+  if (!v || !v.startsWith('famespeak-')) {
+    return rawVoice || 'en-US-JennyNeural';
+  }
+  if (v.includes('-ur-')) {
+    return v.includes('ayesha') ? 'ur-PK-UzmaNeural' : 'ur-PK-AsadNeural';
+  }
+  if (v.includes('-hi-')) {
+    return v.includes('priya') ? 'hi-IN-SwaraNeural' : 'hi-IN-MadhurNeural';
+  }
+  if (v.includes('-ar-')) {
+    return 'ar-SA-HamedNeural';
+  }
+  return 'en-US-BrianMultilingualNeural';
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -81,38 +92,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let buffer: Buffer;
-    let contentType = 'audio/mpeg';
+    // Format prosody values to match SSML expectations
+    const formattedRate = typeof rate === 'string' && (rate.startsWith('+') || rate.startsWith('-'))
+      ? rate
+      : (typeof rate === 'number' ? `${rate >= 0 ? '+' : ''}${Math.round(rate)}%` : '+0%');
 
-    if (isFameSpeakVoice(voice) && isFameSpeakConfigured()) {
-      const fameVoiceId = getFameSpeakNeuralVoiceId(voice) || '6ac5fadc28b249e398582b2d';
-      console.log(`[TTS Engine] Synthesizing "${trimmedText.slice(0, 30)}..." via FameSpeak Ultra Neural Voice ID: ${fameVoiceId}`);
-      const fameResult = await generateSpeechFromVoiceId(fameVoiceId, trimmedText);
-      buffer = fameResult.buffer;
-      contentType = fameResult.contentType || 'audio/mpeg';
-    } else {
-      // Format prosody values to match SSML expectations
-      const formattedRate = typeof rate === 'string' && (rate.startsWith('+') || rate.startsWith('-'))
-        ? rate
-        : (typeof rate === 'number' ? `${rate >= 0 ? '+' : ''}${Math.round(rate)}%` : '+0%');
+    const formattedPitch = typeof pitch === 'string' && (pitch.startsWith('+') || pitch.startsWith('-'))
+      ? pitch
+      : (typeof pitch === 'number' ? `${pitch >= 0 ? '+' : ''}${Math.round(pitch)}Hz` : '+0Hz');
 
-      const formattedPitch = typeof pitch === 'string' && (pitch.startsWith('+') || pitch.startsWith('-'))
-        ? pitch
-        : (typeof pitch === 'number' ? `${pitch >= 0 ? '+' : ''}${Math.round(pitch)}Hz` : '+0Hz');
+    const formattedVolume = typeof volume === 'string' && (volume.startsWith('+') || volume.startsWith('-'))
+      ? volume
+      : (typeof volume === 'number' ? `${volume >= 0 ? '+' : ''}${Math.round(volume)}%` : '+0%');
 
-      const formattedVolume = typeof volume === 'string' && (volume.startsWith('+') || volume.startsWith('-'))
-        ? volume
-        : (typeof volume === 'number' ? `${volume >= 0 ? '+' : ''}${Math.round(volume)}%` : '+0%');
-
-      const result = await synthesizeSpeech(trimmedText, {
-        voice: voice || 'en-US-JennyNeural',
-        rate: formattedRate,
-        pitch: formattedPitch,
-        volume: formattedVolume,
-      });
-      buffer = result.buffer;
-      contentType = result.contentType;
-    }
+    const resolvedVoice = resolveFreeEdgeVoice(voice);
+    const result = await synthesizeSpeech(trimmedText, {
+      voice: resolvedVoice,
+      rate: formattedRate,
+      pitch: formattedPitch,
+      volume: formattedVolume,
+    });
+    const buffer = result.buffer;
+    const contentType = result.contentType;
 
     // Deduct from API Key quota for developer integrations (Web voiceover is 100% free & unlimited)
     if (apiKey) {
