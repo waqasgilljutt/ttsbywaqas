@@ -122,14 +122,14 @@ function splitTextIntoChunks(text: string, maxChunkLength = 2500): string[] {
   return chunks.filter((c) => c.length > 0);
 }
 
-async function synthesizeChunk(
+async function synthesizeChunkOnce(
   chunk: string,
   voice: string,
   rate: string,
   pitch: string,
   volume: string
 ): Promise<Buffer> {
-  const tts = new MsEdgeTTS();
+  const tts = new MsEdgeTTS({ connectionTimeoutMs: 12000, synthesisTimeoutMs: 45000 });
   const outputFormat = OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3;
   await tts.setMetadata(voice, outputFormat);
 
@@ -148,6 +148,9 @@ async function synthesizeChunk(
       });
 
       audioStream.on('close', () => {
+        try {
+          tts.close();
+        } catch {}
         if (chunks.length === 0) {
           return reject(new Error('TTS service returned empty audio stream.'));
         }
@@ -155,12 +158,39 @@ async function synthesizeChunk(
       });
 
       audioStream.on('error', (err: Error) => {
+        try {
+          tts.close();
+        } catch {}
         reject(err);
       });
     } catch (err) {
+      try {
+        tts.close();
+      } catch {}
       reject(err);
     }
   });
+}
+
+async function synthesizeChunk(
+  chunk: string,
+  voice: string,
+  rate: string,
+  pitch: string,
+  volume: string
+): Promise<Buffer> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      return await synthesizeChunkOnce(chunk, voice, rate, pitch, volume);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 /**
